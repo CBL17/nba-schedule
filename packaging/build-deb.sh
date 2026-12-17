@@ -1,0 +1,48 @@
+#!/bin/sh
+# Build nba-schedule_<version>_all.deb for the GNOME Shell extension.
+# Usage: packaging/build-deb.sh   (output goes to dist/)
+set -e
+cd "$(dirname "$0")/.."
+./sync.sh
+
+UUID="nba-schedule@cbl17.github.io"
+VERSION="$(sed -n 's/.*"version": *\([0-9][0-9]*\).*/\1/p' "gnome/$UUID/metadata.json")"
+PKG="nba-schedule_${VERSION}_all"
+ROOT="$(mktemp -d)"
+chmod 755 "$ROOT"
+trap 'rm -rf "$ROOT"' EXIT
+
+DEST="$ROOT/usr/share/gnome-shell/extensions/$UUID"
+mkdir -p "$DEST" "$ROOT/DEBIAN" "$ROOT/usr/share/doc/nba-schedule"
+cp "gnome/$UUID"/*.js "gnome/$UUID"/*.json "gnome/$UUID"/*.css "$DEST/"
+cp README.md "$ROOT/usr/share/doc/nba-schedule/"
+
+cat > "$ROOT/DEBIAN/control" <<CTRL
+Package: nba-schedule
+Version: $VERSION
+Section: gnome
+Priority: optional
+Architecture: all
+Depends: gnome-shell (>= 45), gir1.2-soup-3.0
+Maintainer: CBL17 <89761200+CBL17@users.noreply.github.com>
+Homepage: https://github.com/CBL17/nba-schedule
+Description: Pacers schedule in the GNOME top bar
+ GNOME Shell extension showing upcoming Indiana Pacers games in local
+ time, with recent scores. Data comes from ESPN's public site API.
+CTRL
+
+cat > "$ROOT/DEBIAN/postinst" <<'POST'
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    echo "nba-schedule: log out and back in, then run:"
+    echo "  gnome-extensions enable nba-schedule@cbl17.github.io"
+fi
+POST
+chmod 755 "$ROOT/DEBIAN/postinst"
+find "$ROOT/usr" -type d -exec chmod 755 {} +
+find "$ROOT/usr" -type f -exec chmod 644 {} +
+
+mkdir -p dist
+dpkg-deb --root-owner-group --build "$ROOT" "dist/$PKG.deb"
+echo "Built dist/$PKG.deb"
