@@ -19,13 +19,13 @@ Data comes from ESPN's public site API (`site.api.espn.com`). It's free and need
 
 The schedule is cached for 15 minutes, so the popup opens instantly and still works offline.
 
-## GNOME Shell extension (GNOME 45 to 49)
+## GNOME Shell extension (GNOME 45 to 50)
 
 Build the package from a clone of this repo (it only needs `dpkg-deb`, which Ubuntu already has), then install it with apt:
 
 ```sh
 packaging/build-deb.sh
-sudo apt install ./dist/nba-schedule_1_all.deb
+sudo apt install ./dist/nba-schedule_2_all.deb
 ```
 
 Log out and back in (on Wayland, GNOME Shell only picks up new extensions at login). The extension turns itself on at that first login. If you later switch it off in the Extensions app, it stays off.

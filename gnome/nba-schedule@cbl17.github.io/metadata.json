@@ -2,7 +2,7 @@
   "uuid": "nba-schedule@cbl17.github.io",
   "name": "NBA Schedule (Pacers)",
   "description": "Top-bar menu with upcoming Pacers games in your local time, plus recent scores. Data from ESPN.",
-  "shell-version": ["45", "46", "47", "48", "49"],
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
   "url": "https://github.com/CBL17/nba-schedule",
-  "version": 1
+  "version": 2
 }
