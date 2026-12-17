@@ -36,6 +36,19 @@ A Pacers logo appears in the top bar. Click it for the scrollable list.
 
 Check your GNOME version with `gnome-shell --version`. If something goes wrong, the logs are in `journalctl -f -o cat /usr/bin/gnome-shell`.
 
+### Preview without logging out
+
+On Wayland you can't reload GNOME Shell in place, but you can run a second, nested GNOME session in a window to see changes right away. On GNOME 49 and later that needs the `mutter-devkit` helper, which Ubuntu ships in `mutter-dev-bin`:
+
+```sh
+sudo apt install mutter-dev-bin
+dbus-run-session gnome-shell --devkit --wayland
+```
+
+The nested session loads the extensions installed on the system, including this one. If it doesn't appear in the window's top bar, open a terminal inside the nested session and run `gnome-extensions enable nba-schedule@cbl17.github.io`. Close the window to end the session.
+
+After rebuilding and reinstalling the .deb, start a new nested session to pick up the changes.
+
 ## How often it contacts ESPN
 
 ESPN doesn't publish rate limits, so both extensions are deliberately gentle:
