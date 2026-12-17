@@ -41,7 +41,7 @@ Check your GNOME version with `gnome-shell --version`. If something goes wrong, 
 ESPN doesn't publish rate limits, so both extensions are deliberately gentle:
 
 - Nothing is fetched at login, at startup, or on a timer. ESPN is only contacted when you **open** the list and the saved copy is stale.
-- The saved copy is good for **6 hours**. While a Pacers game is in progress it's refreshed at most every **5 minutes**, so you can follow the score.
+- The saved copy is good for **a day**. The one exception is a single extra refresh about 3 hours after each tip-off, so the final score shows up that night instead of the next day. There are no live scores.
 - Each refresh is a single request. A second request for the playoff schedule only happens once the regular season is over.
 - Team logos are downloaded once and kept. The GNOME extension saves its data in `~/.cache/nba-schedule/`, and Chrome keeps it in extension storage and its image cache.
 

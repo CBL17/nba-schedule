@@ -10,10 +10,9 @@ const REGULAR_SEASON = 2;
 const POSTSEASON = 3;
 
 // How long a cached schedule is good for. ESPN's limits aren't published, so stay gentle:
-// the schedule itself rarely changes, and scores only matter while a game is on.
-export const NORMAL_MAX_AGE_MS = 6 * 60 * 60 * 1000;   // 6 hours
-export const LIVE_MAX_AGE_MS = 5 * 60 * 1000;          // 5 minutes, only during a game
-const GAME_WINDOW_MS = 4 * 60 * 60 * 1000;             // a game is "on" for up to 4h after tip-off
+// about one request a day, plus one after each game so the final score shows up.
+export const MAX_AGE_MS = 24 * 60 * 60 * 1000;         // 1 day
+const GAME_OVER_MS = 3 * 60 * 60 * 1000;               // treat a game as over 3h after tip-off
 
 function scoreOf(competitor) {
   const s = competitor.score;
@@ -70,20 +69,18 @@ export async function fetchSchedule(getJson) {
   return games.sort(byDate);
 }
 
-// True when a game has tipped off (per the cached data) but isn't final yet.
-function gameIsOn(games, now) {
+// A game that should be over by now but the cache has no final score for.
+function awaitingFinal(games, fetchedAt, now) {
   return games.some(g => {
-    const start = new Date(g.date).getTime();
-    return !g.completed && start <= now && now - start < GAME_WINDOW_MS;
+    const over = new Date(g.date).getTime() + GAME_OVER_MS;
+    return !g.completed && over <= now && fetchedAt < over;
   });
 }
 
-// Should we hit ESPN again? Only when the cache is old, or a game is on and the score is stale.
+// Should we hit ESPN again? When the cache is a day old, or a game has ended since the last fetch.
 export function isStale(games, fetchedAt, now = Date.now()) {
   if (!games || !fetchedAt) return true;
-  const age = now - fetchedAt;
-  if (age > NORMAL_MAX_AGE_MS) return true;
-  return gameIsOn(games, now) && age > LIVE_MAX_AGE_MS;
+  return now - fetchedAt > MAX_AGE_MS || awaitingFinal(games, fetchedAt, now);
 }
 
 // Index of the first game that is live or not yet finished.
