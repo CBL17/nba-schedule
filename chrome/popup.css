@@ -1,13 +1,16 @@
 :root { --navy: #002d62; --gold: #fdbb30; --muted: #6b7280; }
 body { margin: 0; width: 300px; font: 13px system-ui, sans-serif; color: #111; }
-header { background: var(--navy); color: var(--gold); font-weight: 700; padding: 8px 12px; }
-#status { color: #cbd5e1; font-weight: 400; font-size: 11px; float: right; margin-top: 2px; }
+header { background: var(--navy); color: var(--gold); font-weight: 700; padding: 6px 12px; display: flex; align-items: center; gap: 8px; }
+header img { width: 24px; height: 24px; }
+#status { color: #cbd5e1; font-weight: 400; font-size: 11px; margin-left: auto; }
 #list { height: 320px; overflow-y: auto; }
-.game { display: grid; grid-template-columns: 1fr 70px 80px; align-items: center;
+.game { display: grid; grid-template-columns: 1fr 92px 80px; align-items: center;
         padding: 7px 12px; border-bottom: 1px solid #eee; }
 .when { color: #333; }
 .when small { display: block; color: var(--muted); }
-.opp { font-weight: 600; }
+.opp { font-weight: 600; display: flex; align-items: center; }
+.logo { width: 20px; height: 20px; object-fit: contain; margin-right: 5px; }
+.past .logo { opacity: 0.7; }
 .ha { display: inline-block; width: 20px; color: var(--muted); font-weight: 400; }
 .res { text-align: right; font-variant-numeric: tabular-nums; }
 .past { color: var(--muted); background: #fafafa; }

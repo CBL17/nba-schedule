@@ -17,7 +17,7 @@ Data comes from ESPN's public site API (`site.api.espn.com`). It's free and need
 3. Click **Load unpacked** and choose the `chrome/` folder.
 4. Pin the basketball icon from the puzzle-piece menu, then click it to see the schedule.
 
-The schedule is cached for 15 minutes, so the popup opens instantly and still works offline.
+Clicking the icon opens the popup.
 
 ## GNOME Shell extension (GNOME 45 to 50)
 
@@ -25,16 +25,25 @@ Build the package from a clone of this repo (it only needs `dpkg-deb`, which Ubu
 
 ```sh
 packaging/build-deb.sh
-sudo apt install ./dist/nba-schedule_2_all.deb
+sudo apt install ./dist/nba-schedule_3_all.deb
 ```
 
 Log out and back in (on Wayland, GNOME Shell only picks up new extensions at login). The extension turns itself on at that first login. If you later switch it off in the Extensions app, it stays off.
 
 To remove it later: `sudo apt remove nba-schedule`.
 
-A label appears in the top bar with the next game, for example `vs POR 7:00 PM` on game day or `@ LAC Sun` otherwise. During a game it shows the live score. Click it for the scrollable list. It refreshes every 15 minutes.
+A Pacers logo appears in the top bar. Click it for the scrollable list.
 
 Check your GNOME version with `gnome-shell --version`. If something goes wrong, the logs are in `journalctl -f -o cat /usr/bin/gnome-shell`.
+
+## How often it contacts ESPN
+
+ESPN doesn't publish rate limits, so both extensions are deliberately gentle:
+
+- Nothing is fetched at login, at startup, or on a timer. ESPN is only contacted when you **open** the list and the saved copy is stale.
+- The saved copy is good for **6 hours**. While a Pacers game is in progress it's refreshed at most every **5 minutes**, so you can follow the score.
+- Each refresh is a single request. A second request for the playoff schedule only happens once the regular season is over.
+- Team logos are downloaded once and kept. The GNOME extension saves its data in `~/.cache/nba-schedule/`, and Chrome keeps it in extension storage and its image cache.
 
 ## Development
 

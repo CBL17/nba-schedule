@@ -12,9 +12,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {fetchSchedule, nextGameIndex} from './espn.js';
-
-const REFRESH_SECONDS = 15 * 60;
+import {fetchSchedule, nextGameIndex, isStale} from './espn.js';
 
 function vbox(params = {}) {
     // GNOME 48 replaced `vertical` with `orientation`; support both.
@@ -43,12 +41,14 @@ class ScheduleIndicator extends PanelMenu.Button {
         this._cancellable = new Gio.Cancellable();
         this._session = new Soup.Session({user_agent: 'nba-schedule-gnome-extension', timeout: 20});
 
-        this._panelLabel = new St.Label({
-            text: 'IND',
-            style_class: 'nba-panel-label',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this.add_child(this._panelLabel);
+        this._cacheDir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'nba-schedule']);
+        this._cacheFile = Gio.File.new_for_path(GLib.build_filenamev([this._cacheDir, 'schedule.json']));
+        this._logoDir = GLib.build_filenamev([this._cacheDir, 'logos']);
+        this._downloads = new Map();
+        this.add_child(new St.Icon({
+            gicon: Gio.FileIcon.new(ext.dir.get_child('icons').get_child('ind.png')),
+            style_class: 'system-status-icon',
+        }));
 
         const section = new PopupMenu.PopupMenuSection();
         this._scroll = new St.ScrollView({
@@ -68,17 +68,39 @@ class ScheduleIndicator extends PanelMenu.Button {
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (!open)
                 return;
-            if (Date.now() - this._fetchedAt > REFRESH_SECONDS * 1000)
+            // ESPN is only contacted here, when you open the menu and the cache is stale.
+            if (isStale(this._games, this._fetchedAt))
                 this._refresh();
             this._scrollToNext();
         });
 
         this._showMessage('Loading…');
-        this._refresh();
-        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_SECONDS, () => {
-            this._refresh();
-            return GLib.SOURCE_CONTINUE;
-        });
+        this._loadCache();
+    }
+
+    _loadCache() {
+        try {
+            const [, contents] = this._cacheFile.load_contents(null);
+            const {fetchedAt, games} = JSON.parse(new TextDecoder().decode(contents));
+            if (Array.isArray(games)) {
+                this._games = games;
+                this._fetchedAt = fetchedAt;
+                this._render();
+            }
+        } catch {
+            // No cache yet; the first menu open will fetch.
+        }
+    }
+
+    _saveCache() {
+        try {
+            GLib.mkdir_with_parents(this._cacheDir, 0o755);
+            const data = JSON.stringify({fetchedAt: this._fetchedAt, games: this._games});
+            this._cacheFile.replace_contents(new TextEncoder().encode(data), null, false,
+                Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        } catch (e) {
+            console.warn(`nba-schedule: couldn't save cache: ${e.message}`);
+        }
     }
 
     _getJson(url) {
@@ -98,10 +120,14 @@ class ScheduleIndicator extends PanelMenu.Button {
     }
 
     async _refresh() {
+        if (this._refreshing)
+            return;
+        this._refreshing = true;
         try {
             const games = await fetchSchedule(url => this._getJson(url));
             this._games = games;
             this._fetchedAt = Date.now();
+            this._saveCache();
             this._render();
         } catch (e) {
             if (this._cancellable.is_cancelled())
@@ -109,6 +135,8 @@ class ScheduleIndicator extends PanelMenu.Button {
             console.warn(`nba-schedule: ${e.message}`);
             if (!this._games)
                 this._showMessage(`Couldn't load schedule (${e.message})`);
+        } finally {
+            this._refreshing = false;
         }
     }
 
@@ -123,7 +151,6 @@ class ScheduleIndicator extends PanelMenu.Button {
         this._nextRow = null;
         if (!games.length) {
             this._showMessage('No games found.');
-            this._panelLabel.text = 'IND';
             return;
         }
         const next = nextGameIndex(games);
@@ -133,7 +160,6 @@ class ScheduleIndicator extends PanelMenu.Button {
             if (i === next)
                 this._nextRow = row;
         });
-        this._panelLabel.text = this._panelText(games[next]);
         if (this.menu.isOpen)
             this._scrollToNext();
     }
@@ -156,6 +182,7 @@ class ScheduleIndicator extends PanelMenu.Button {
 
         const opp = new St.BoxLayout({style_class: 'nba-opp'});
         opp.add_child(label(g.home ? 'vs' : '@', 'nba-ha'));
+        opp.add_child(this._logoIcon(g));
         opp.add_child(label(g.opponent, null));
         row.add_child(opp);
 
@@ -173,15 +200,50 @@ class ScheduleIndicator extends PanelMenu.Button {
         return row;
     }
 
-    _panelText(g) {
-        const ha = g.home ? 'vs' : '@';
-        if (g.state === 'in')
-            return `${ha} ${g.opponent} ${g.usScore ?? 0}-${g.themScore ?? 0}`;
-        if (g.completed)
-            return 'IND';
-        const dt = localTime(g.date);
-        const today = GLib.DateTime.new_now_local().format('%F') === dt.format('%F');
-        return `${ha} ${g.opponent} ${today && !g.timeTbd ? dt.format('%-l:%M %p') : dt.format('%a')}`;
+    _logoIcon(g) {
+        const icon = new St.Icon({icon_size: 18, style_class: 'nba-logo', y_align: Clutter.ActorAlign.CENTER});
+        if (!g.opponentLogo)
+            return icon;
+        const file = Gio.File.new_for_path(
+            GLib.build_filenamev([this._logoDir, `${g.opponent.toLowerCase()}.png`]));
+        if (file.query_exists(null)) {
+            icon.gicon = Gio.FileIcon.new(file);
+            return icon;
+        }
+        let alive = true;
+        icon.connect('destroy', () => {
+            alive = false;
+        });
+        this._downloadLogo(g.opponentLogo, file).then(() => {
+            if (alive)
+                icon.gicon = Gio.FileIcon.new(file);
+        }).catch(e => console.warn(`nba-schedule: logo ${g.opponent}: ${e.message}`));
+        return icon;
+    }
+
+    _downloadLogo(url, file) {
+        const key = file.get_path();
+        if (!this._downloads.has(key)) {
+            const p = new Promise((resolve, reject) => {
+                const msg = Soup.Message.new('GET', url);
+                this._session.send_and_read_async(msg, GLib.PRIORITY_LOW, this._cancellable, (session, res) => {
+                    try {
+                        const bytes = session.send_and_read_finish(res);
+                        if (msg.get_status() !== Soup.Status.OK)
+                            throw new Error(`HTTP ${msg.get_status()}`);
+                        GLib.mkdir_with_parents(this._logoDir, 0o755);
+                        file.replace_contents(bytes.get_data(), null, false,
+                            Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+                        resolve();
+                    } catch (e) {
+                        this._downloads.delete(key);
+                        reject(e);
+                    }
+                });
+            });
+            this._downloads.set(key, p);
+        }
+        return this._downloads.get(key);
     }
 
     _scrollToNext() {
@@ -200,10 +262,6 @@ class ScheduleIndicator extends PanelMenu.Button {
 
     destroy() {
         this._cancellable.cancel();
-        if (this._timer) {
-            GLib.source_remove(this._timer);
-            this._timer = 0;
-        }
         if (this._idle) {
             GLib.source_remove(this._idle);
             this._idle = 0;

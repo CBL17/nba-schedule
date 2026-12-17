@@ -14,7 +14,7 @@ trap 'rm -rf "$ROOT"' EXIT
 
 DEST="$ROOT/usr/share/gnome-shell/extensions/$UUID"
 mkdir -p "$DEST" "$ROOT/DEBIAN" "$ROOT/usr/share/doc/nba-schedule"
-cp "gnome/$UUID"/*.js "gnome/$UUID"/*.json "gnome/$UUID"/*.css "$DEST/"
+cp -r "gnome/$UUID"/*.js "gnome/$UUID"/*.json "gnome/$UUID"/*.css "gnome/$UUID"/icons "$DEST/"
 cp README.md "$ROOT/usr/share/doc/nba-schedule/"
 mkdir -p "$ROOT/usr/lib/nba-schedule" "$ROOT/etc/xdg/autostart"
 cp packaging/enable-once.sh "$ROOT/usr/lib/nba-schedule/enable-once"

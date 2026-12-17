@@ -1,9 +1,8 @@
-import { fetchSchedule, nextGameIndex } from './espn.js';
+import { fetchSchedule, nextGameIndex, isStale } from './espn.js';
 
 const list = document.getElementById('list');
 const statusEl = document.getElementById('status');
 const CACHE_KEY = 'schedule';
-const MAX_AGE_MS = 15 * 60 * 1000;
 
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -30,7 +29,15 @@ function render(games) {
     row.append(when);
 
     const opp = el('div', 'opp');
-    opp.append(el('span', 'ha', g.home ? 'vs' : '@'), g.opponent);
+    opp.append(el('span', 'ha', g.home ? 'vs' : '@'));
+    if (g.opponentLogo) {
+      const img = el('img', 'logo');
+      img.src = g.opponentLogo;
+      img.alt = '';
+      img.loading = 'lazy';
+      opp.append(img);
+    }
+    opp.append(g.opponent);
     opp.title = g.opponentName;
     row.append(opp);
 
@@ -65,7 +72,7 @@ async function getJson(url) {
 async function load() {
   const cached = (await chrome.storage.local.get(CACHE_KEY))[CACHE_KEY];
   if (cached) render(cached.games);
-  if (cached && Date.now() - cached.at < MAX_AGE_MS) return;
+  if (cached && !isStale(cached.games, cached.at)) return;
   statusEl.textContent = 'updating…';
   try {
     const games = await fetchSchedule(getJson);

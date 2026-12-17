@@ -1,9 +1,9 @@
-.nba-panel-label { font-weight: bold; }
 .nba-scroll { max-height: 360px; min-width: 300px; }
 .nba-row { padding: 4px 12px; spacing: 0; }
 .nba-when { min-width: 120px; }
 .nba-time { color: #aaa; font-size: 0.9em; }
-.nba-opp { min-width: 70px; font-weight: bold; }
+.nba-opp { min-width: 92px; font-weight: bold; }
+.nba-logo { margin-right: 5px; }
 .nba-ha { color: #999; font-weight: normal; min-width: 22px; }
 .nba-res { min-width: 70px; text-align: right; }
 .nba-past { color: #999; }
