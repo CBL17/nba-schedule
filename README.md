@@ -21,10 +21,11 @@ The schedule is cached for 15 minutes, so the popup opens instantly and still wo
 
 ## GNOME Shell extension (GNOME 45 to 49)
 
-Download `nba-schedule_1_all.deb` from the [latest release](https://github.com/CBL17/nba-schedule/releases/latest) (or build it yourself with `packaging/build-deb.sh`, which writes it to `dist/`), then:
+Build the package from a clone of this repo (it only needs `dpkg-deb`, which Ubuntu already has), then install it with apt:
 
 ```sh
-sudo apt install ./nba-schedule_1_all.deb
+packaging/build-deb.sh
+sudo apt install ./dist/nba-schedule_1_all.deb
 ```
 
 Log out and back in (on Wayland, GNOME Shell only picks up new extensions at login), then enable it:
