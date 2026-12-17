@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NBA Schedule (enable extension)
+Comment=Turns on the NBA Schedule GNOME extension the first time you log in after installing it
+Exec=/usr/lib/nba-schedule/enable-once
+OnlyShowIn=GNOME;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -28,11 +28,7 @@ packaging/build-deb.sh
 sudo apt install ./dist/nba-schedule_1_all.deb
 ```
 
-Log out and back in (on Wayland, GNOME Shell only picks up new extensions at login), then enable it:
-
-```sh
-gnome-extensions enable nba-schedule@cbl17.github.io
-```
+Log out and back in (on Wayland, GNOME Shell only picks up new extensions at login). The extension turns itself on at that first login. If you later switch it off in the Extensions app, it stays off.
 
 To remove it later: `sudo apt remove nba-schedule`.
 
