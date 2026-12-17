@@ -1,0 +1,226 @@
+// GNOME Shell top-bar menu with the Pacers schedule (GNOME 45+).
+
+import GObject from 'gi://GObject';
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import St from 'gi://St';
+import Clutter from 'gi://Clutter';
+import Soup from 'gi://Soup?version=3.0';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+import {fetchSchedule, nextGameIndex} from './espn.js';
+
+const REFRESH_SECONDS = 15 * 60;
+
+function vbox(params = {}) {
+    // GNOME 48 replaced `vertical` with `orientation`; support both.
+    try {
+        return new St.BoxLayout({...params, orientation: Clutter.Orientation.VERTICAL});
+    } catch {
+        return new St.BoxLayout({...params, vertical: true});
+    }
+}
+
+function localTime(iso) {
+    return GLib.DateTime.new_from_unix_local(Math.floor(Date.parse(iso) / 1000));
+}
+
+function label(text, style) {
+    return new St.Label({text, style_class: style, y_align: Clutter.ActorAlign.CENTER});
+}
+
+const ScheduleIndicator = GObject.registerClass(
+class ScheduleIndicator extends PanelMenu.Button {
+    _init(ext) {
+        super._init(0.5, 'NBA Schedule');
+        this._ext = ext;
+        this._games = null;
+        this._fetchedAt = 0;
+        this._cancellable = new Gio.Cancellable();
+        this._session = new Soup.Session({user_agent: 'nba-schedule-gnome-extension', timeout: 20});
+
+        this._panelLabel = new St.Label({
+            text: 'IND',
+            style_class: 'nba-panel-label',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this.add_child(this._panelLabel);
+
+        const section = new PopupMenu.PopupMenuSection();
+        this._scroll = new St.ScrollView({
+            style_class: 'nba-scroll',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+        });
+        this._list = vbox();
+        if (this._scroll.set_child)
+            this._scroll.set_child(this._list);
+        else
+            this._scroll.add_actor(this._list);
+        section.actor.add_child(this._scroll);
+        this.menu.addMenuItem(section);
+
+        this._nextRow = null;
+        this.menu.connect('open-state-changed', (_menu, open) => {
+            if (!open)
+                return;
+            if (Date.now() - this._fetchedAt > REFRESH_SECONDS * 1000)
+                this._refresh();
+            this._scrollToNext();
+        });
+
+        this._showMessage('Loading…');
+        this._refresh();
+        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_SECONDS, () => {
+            this._refresh();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _getJson(url) {
+        return new Promise((resolve, reject) => {
+            const msg = Soup.Message.new('GET', url);
+            this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, this._cancellable, (session, res) => {
+                try {
+                    const bytes = session.send_and_read_finish(res);
+                    if (msg.get_status() !== Soup.Status.OK)
+                        throw new Error(`HTTP ${msg.get_status()}`);
+                    resolve(JSON.parse(new TextDecoder().decode(bytes.get_data())));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+    }
+
+    async _refresh() {
+        try {
+            const games = await fetchSchedule(url => this._getJson(url));
+            this._games = games;
+            this._fetchedAt = Date.now();
+            this._render();
+        } catch (e) {
+            if (this._cancellable.is_cancelled())
+                return;
+            console.warn(`nba-schedule: ${e.message}`);
+            if (!this._games)
+                this._showMessage(`Couldn't load schedule (${e.message})`);
+        }
+    }
+
+    _showMessage(text) {
+        this._list.destroy_all_children();
+        this._list.add_child(label(text, 'nba-msg'));
+    }
+
+    _render() {
+        const games = this._games;
+        this._list.destroy_all_children();
+        this._nextRow = null;
+        if (!games.length) {
+            this._showMessage('No games found.');
+            this._panelLabel.text = 'IND';
+            return;
+        }
+        const next = nextGameIndex(games);
+        games.forEach((g, i) => {
+            const row = this._row(g, i === next);
+            this._list.add_child(row);
+            if (i === next)
+                this._nextRow = row;
+        });
+        this._panelLabel.text = this._panelText(games[next]);
+        if (this.menu.isOpen)
+            this._scrollToNext();
+    }
+
+    _row(g, isNext) {
+        const live = g.state === 'in';
+        let cls = 'nba-row';
+        if (g.completed)
+            cls += ' nba-past';
+        if (isNext)
+            cls += ' nba-next';
+        const row = new St.BoxLayout({style_class: cls, x_expand: true});
+        const dt = localTime(g.date);
+
+        const when = vbox({style_class: 'nba-when'});
+        when.add_child(label(dt.format('%a %b %-d'), null));
+        if (!g.completed)
+            when.add_child(label(g.timeTbd ? 'TBD' : dt.format('%-l:%M %p'), 'nba-time'));
+        row.add_child(when);
+
+        const opp = new St.BoxLayout({style_class: 'nba-opp'});
+        opp.add_child(label(g.home ? 'vs' : '@', 'nba-ha'));
+        opp.add_child(label(g.opponent, null));
+        row.add_child(opp);
+
+        const res = new St.BoxLayout({style_class: 'nba-res', x_expand: true, x_align: Clutter.ActorAlign.END});
+        if (g.completed && g.usScore != null) {
+            if (g.win != null)
+                res.add_child(label(g.win ? 'W ' : 'L ', g.win ? 'nba-W' : 'nba-L'));
+            res.add_child(label(`${g.usScore}-${g.themScore}`, null));
+        } else if (live) {
+            res.add_child(label(`${g.usScore ?? 0}-${g.themScore ?? 0}`, 'nba-live'));
+        } else if (g.state === 'post') {
+            res.add_child(label(g.detail, null)); // e.g. Postponed
+        }
+        row.add_child(res);
+        return row;
+    }
+
+    _panelText(g) {
+        const ha = g.home ? 'vs' : '@';
+        if (g.state === 'in')
+            return `${ha} ${g.opponent} ${g.usScore ?? 0}-${g.themScore ?? 0}`;
+        if (g.completed)
+            return 'IND';
+        const dt = localTime(g.date);
+        const today = GLib.DateTime.new_now_local().format('%F') === dt.format('%F');
+        return `${ha} ${g.opponent} ${today && !g.timeTbd ? dt.format('%-l:%M %p') : dt.format('%a')}`;
+    }
+
+    _scrollToNext() {
+        // Wait for layout so the row has its final position.
+        if (this._idle)
+            return;
+        this._idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._idle = 0;
+            if (this._nextRow && this._nextRow.get_parent()) {
+                const adj = this._scroll.vadjustment ?? this._scroll.vscroll.adjustment;
+                adj.value = this._nextRow.y;
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        if (this._timer) {
+            GLib.source_remove(this._timer);
+            this._timer = 0;
+        }
+        if (this._idle) {
+            GLib.source_remove(this._idle);
+            this._idle = 0;
+        }
+        this._session.abort();
+        super.destroy();
+    }
+});
+
+export default class NbaScheduleExtension extends Extension {
+    enable() {
+        this._indicator = new ScheduleIndicator(this);
+        Main.panel.addToStatusArea(this.uuid, this._indicator);
+    }
+
+    disable() {
+        this._indicator?.destroy();
+        this._indicator = null;
+    }
+}

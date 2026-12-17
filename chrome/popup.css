@@ -1,0 +1,19 @@
+:root { --navy: #002d62; --gold: #fdbb30; --muted: #6b7280; }
+body { margin: 0; width: 300px; font: 13px system-ui, sans-serif; color: #111; }
+header { background: var(--navy); color: var(--gold); font-weight: 700; padding: 8px 12px; }
+#status { color: #cbd5e1; font-weight: 400; font-size: 11px; float: right; margin-top: 2px; }
+#list { height: 320px; overflow-y: auto; }
+.game { display: grid; grid-template-columns: 1fr 70px 80px; align-items: center;
+        padding: 7px 12px; border-bottom: 1px solid #eee; }
+.when { color: #333; }
+.when small { display: block; color: var(--muted); }
+.opp { font-weight: 600; }
+.ha { display: inline-block; width: 20px; color: var(--muted); font-weight: 400; }
+.res { text-align: right; font-variant-numeric: tabular-nums; }
+.past { color: var(--muted); background: #fafafa; }
+.past .opp { font-weight: 500; }
+.W { color: #15803d; font-weight: 700; }
+.L { color: #b91c1c; font-weight: 700; }
+.next { background: #fff8e1; border-left: 3px solid var(--gold); padding-left: 9px; }
+.live .res { color: #b91c1c; font-weight: 600; }
+.msg { padding: 16px 12px; color: var(--muted); }
